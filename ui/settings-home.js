@@ -1,32 +1,36 @@
+import { HOME, readSections, buildSections } from './settings-catalog.js';
+
 // Settings navigation is local to the desktop UI. Every panel keeps its own
 // native section, form, validation and persistence. No plugin loads another.
 export function installPluginSettings(ctx, React) {
   if (!['entries','getVersion','subscribe'].every(method => typeof ctx.slots[method] === 'function')) return;
   const h = React.createElement;
-  const HOME = 'local.plugin-settings', QQ = 'qq-bridge-001', REMOTE = 'dsh-remote.devices';
+  const QQ = 'qq-bridge-001', REMOTE = 'dsh-remote.devices';
   const SECTION = 'settings.section', PREF = 'dsh.plugin-settings.show-separate.v1';
   const groups = [
-    ['消息与设备', 'Messages & devices', [
+    ['devices', '消息与设备', 'Messages & devices', [
       [QQ, 'chat', '连接、群聊与人设', 'Connection, groups & persona', 'qq onebot napcat snow luma 桥接 好友 私信 私聊 机器人'],
       [REMOTE, 'device', '连接电脑、手机与中继', 'Computers, phones & relay', 'remote dshm frp 远程互联 设备 主机'],
       ['independent.super-agent-io.monitor', 'route', '查看消息流向与回执', 'Delivery & receipts', 'sa io super agent 消息路由 回执 监控 渠道'],
       ['wechat', 'chat', '微信连接与消息', 'WeChat connection', '微信 wechat'],
       ['local.resource-picker', 'folder', '预览会话、选择文件', 'Preview chats & files', 'picker 工作区 对话 资源选择 workspace session']
     ]],
-    ['声音与内容', 'Voice & media', [
+    ['automation', '工作流与自动化', 'Workflows & automation', []],
+    ['media', '声音与内容', 'Voice & media', [
       ['dsh-voice', 'wave', '语音生成与播放', 'Speech & playback', '语音 声音 朗读 tts voice'],
       ['voice-mode', 'mic', '语音输入与通话', 'Input & calls', '麦克风 语音 聊天 通话 voice call'],
       ['memes', 'smile', '管理表情与图片', 'Stickers & images', '表情包 贴图 meme'],
       ['dsh-bili-eyes', 'video', '视频、分镜与字幕', 'Frames & subtitles', 'b站 哔哩哔哩 bilibili 视频 逐帧 cc 字幕'],
       ['dsh-bubble-conversation', 'chat', '头像和消息外观', 'Chat appearance', '头像 气泡 bubble']
     ]],
-    ['用量与维护', 'Usage & maintenance', [
+    ['maintenance', '用量与维护', 'Usage & maintenance', [
       ['cost-meter', 'chart', '计费与显示', 'Billing & display', '计费 费用 消耗 cost meter'],
       ['cost-meter-usage', 'chart', '查看历史用量', 'Usage history', '统计 消费 用量 缓存 cache token usage'],
       ['subscriptions', 'key', '订阅与服务', 'Subscriptions', '订阅 subscription'],
       ['skin-market', 'grid', '主题和界面外观', 'Themes & appearance', '主题 皮肤 外观 skin theme'],
       ['dsh-plugin', 'grid', '查找和管理插件', 'Find & manage plugins', '插件市场 market 安装 更新']
-    ]]
+    ]],
+    ['other', '其他插件', 'Other plugins', []]
   ];
   const links = [
     [QQ, 'recoverQQ', '检测并恢复', 'Check connection', '离线 断线 重连 恢复连接 连不上 onebot 启用'],
@@ -45,8 +49,8 @@ export function installPluginSettings(ctx, React) {
     [REMOTE, 'server', '接收连接', 'Accept connections', '服务端 授权 信任 监听 端口 远端'],
     [REMOTE, 'mesh', '中继网络', 'Relay network', '互联 中心节点 网络 拓扑 路由 跨设备 mesh']
   ];
-  const ids = new Set(groups.flatMap(group => group[2].map(row => row[0])));
   const icons = {
+    workflow:'M3 3h6v6H3z M15 15h6v6h-6z M9 6h6q3 0 3 3v3 M15 18H9q-3 0-3-3v-3',
     grid:'M3 3h7v7H3z M14 3h7v7h-7z M3 14h7v7H3z M14 14h7v7h-7z',
     chat:'M7 18l-4 3V7q0-4 4-4h10q4 0 4 4v7q0 4-4 4z M8 9h8 M8 13h5',
     device:'M14 17H4a2 2 0 0 1-2-2V6a2 2 0 0 1 2-2h13q2 0 2 2v1 M10 17v3 M6 20h7 M16 10h6v11h-6z',
@@ -73,11 +77,7 @@ export function installPluginSettings(ctx, React) {
   const version = () => ctx.slots.getVersion(SECTION) + '/' + ctx.locale.getSnapshot().revision;
   function useRows() {
     const revision = React.useSyncExternalStore(subscribe, version);
-    return React.useMemo(() => ctx.slots.entries(SECTION).map(({options}) => {
-      let label;
-      try { label = typeof options.label === 'function' ? options.label() : options.label; } catch { /* keep original */ }
-      return {id:options.id, order:options.order ?? 0, label:typeof label === 'string' ? label.trim() : ''};
-    }).sort((a,b) => a.order - b.order), [revision]);
+    return React.useMemo(() => readSections(ctx.slots.entries(SECTION)), [revision]);
   }
 
   // The shell owns selection, scrolling, deep links and the active panel.
@@ -142,9 +142,9 @@ export function installPluginSettings(ctx, React) {
         const hint = panel.dataset.dshPluginTarget;
         if (hint && selected && rows[buttons.indexOf(selected)].id !== hint.split('/')[0]) delete panel.dataset.dshPluginTarget;
         let inside = false;
-        rows.forEach(({id,label}, i) => {
+        rows.forEach(({id,label,plugin}, i) => {
           const button = buttons[i];
-          if (!ids.has(id) || !label || button.lastElementChild?.textContent?.trim() !== label) return;
+          if (!plugin || button.lastElementChild?.textContent?.trim() !== label || map.has(id)) return;
           map.set(id, button);
           if (!expanded) button.setAttribute('data-dsh-grouped','');
           if (button.getAttribute('aria-current') === 'true') inside = true;
@@ -199,18 +199,25 @@ export function installPluginSettings(ctx, React) {
     .dsh-home .dh-empty{opacity:.75;margin:16px 0;line-height:1.65}
     @container(max-width:425px){.dsh-home .dh-grid{grid-template-columns:minmax(0,1fr)}.dsh-home .dh-item{padding:8px 3px}}
   `;
-  const compact = s => s.normalize('NFKC').toLowerCase().replace(/[\s·、，\-_]/gu,'');
+  const compact = s => s.normalize('NFKC').toLowerCase().replace(/[\s·、，.\-_]/gu,'');
   function Home() {
     const rows = useRows(), expanded = useSeparate();
     const root = React.useRef(null), input = React.useRef(null);
     const [query, setQuery] = React.useState('');
     const [miss, setMiss] = React.useState(false);
     const tr = (zh, en) => isZh() ? zh : en;
-    const labels = new Map(rows.filter(row => row.label).map(row => [row.id, row.label]));
+    const sections = React.useMemo(() => buildSections(rows, groups, tr), [rows]);
+    const labels = new Map(sections.flatMap(g => g.items.map(item => [item.id, item.title])));
     function go({id, target}) {
       const panel = root.current?.closest('[data-shortcut-modal="settings"]');
       const button = navMaps.get(panel)?.get(id);
       if (!button?.isConnected) {
+        const navigation = ctx.get?.('settingsNavigation');
+        if (typeof navigation?.open === 'function' && labels.has(id)) {
+          if (target && panel) panel.dataset.dshPluginTarget = id + '/' + target;
+          navigation.open({section:id});
+          return;
+        }
         setMiss(true);
         return;
       }
@@ -221,19 +228,13 @@ export function installPluginSettings(ctx, React) {
       button.focus({preventScroll:true});
       button.scrollIntoView?.({block:'nearest', inline:'nearest'});
     }
-    const sections = groups.map(([zh,en,items]) => ({
-      title:tr(zh,en),
-      items:items.filter(([id]) => labels.has(id)).map(([id,glyph,cn,eng,words]) => ({
-        id, glyph, title:labels.get(id), sub:tr(cn,eng), words:cn+' '+eng+' '+words
-      }))
-    })).filter(g => g.items.length);
     const actions = links.filter(([id]) => labels.has(id)).map(([id,target,zh,en,words]) => ({
       id, target, title:tr(zh,en), glyph:id === QQ ? 'chat' : 'device', sub:labels.get(id),
       words:zh+' '+en+' '+words+' '+(id === QQ ? 'qq' : 'remote')
     }));
     const terms = query.trim().replace(/^(qq|remote)(?=[\u3400-\u9fff@＠])/iu, '$1 ').split(/\s+/u).map(compact).filter(Boolean);
     const searching = terms.length > 0;
-    const matches = [...actions, ...sections.flatMap(g => g.items)].map(item => {
+    const matches = !searching ? [] : [...actions, ...sections.flatMap(g => g.items)].map(item => {
       const title = compact(item.title), sub = compact(item.sub), words = compact(item.words);
       const scores = terms.map(term => title === term ? 8 : title.includes(term) ? 5 : words.includes(term) ? 3 : sub.includes(term) ? 1 : 0);
       return {item, rank:scores.includes(0) ? 0 : scores.reduce((a,b) => a+b,0)};
@@ -243,7 +244,7 @@ export function installPluginSettings(ctx, React) {
       return h('section', {key:title, className:'dh-set'}, h('h3', null, title),
         h('div', {className:'dh-grid'}, items.map(item => h('button', {
           type:'button', key:item.id+'/'+(item.target ?? ''), className:'dh-item', onClick:() => go(item)
-        }, icon(item.glyph,19), h('span', null, h('strong',null,item.title), h('small',null,item.sub)), icon('right',14)))));
+        }, icon(item.glyph,19), h('span', null, h('strong',null,item.title), item.sub && h('small',null,item.sub)), icon('right',14)))));
     }
     const quick = actions.filter(item => ['recoverQQ','atOnly','defaultPersona','client'].includes(item.target));
     const placeholder = tr('搜索插件或设置项', 'Search plugins and settings');
@@ -254,7 +255,7 @@ export function installPluginSettings(ctx, React) {
           expanded ? tr('收起独立入口','Group sidebar entries') : tr('显示独立入口','Show separate entries'))),
       h('div',{className:'dh-find'},icon('search',18),
         h('input',{ref:input,value:query,'aria-label':placeholder,
-          placeholder:labels.has(QQ) ? tr('搜设置，如「群聊」「人设」「仅 @」','Search settings, e.g. group, persona, @') : placeholder,
+          placeholder:labels.has(QQ) ? tr('搜插件名或设置，如「人设」「仅 @」','Search plugins and settings, e.g. persona, @') : placeholder,
           onChange:event => setQuery(event.target.value), onKeyDown:event => {
             if (event.nativeEvent.isComposing) return;
             if (event.key === 'Escape' && query) { event.preventDefault(); event.stopPropagation(); reset(); }
@@ -263,7 +264,7 @@ export function installPluginSettings(ctx, React) {
         query && h('button',{type:'button',className:'dh-clear',onClick:reset},tr('清空','Clear'))),
       miss && h('p',{role:'status',className:'dh-empty'},tr('请在 DSH 设置窗口里打开此项，或点「显示独立入口」。','Open this in Settings or show separate entries.')),
       searching ? matches.length ? list(tr('搜索结果','Results'),matches) :
-        h('p',{role:'status',className:'dh-empty'},tr('没有匹配项，试试插件名或更短的关键词。','No matches. Try a shorter keyword.')) :
+        h('p',{role:'status',className:'dh-empty'},tr('没有匹配的设置页。可试试插件名，或在「插件」中查看插件提供的功能。','No matching settings page. Try a plugin name, or check its features in Plugins.')) :
         h(React.Fragment,null,
           quick.length > 0 && h('div',{className:'dh-quick'}, quick.map(item =>
             h('button',{type:'button',key:item.target,title:item.sub,onClick:() => go(item)},item.id === REMOTE && icon('device',15),item.title))),

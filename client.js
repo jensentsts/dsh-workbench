@@ -38,34 +38,96 @@ __export(client_exports, {
 module.exports = __toCommonJS(client_exports);
 var import_react5 = __toESM(require("react"), 1);
 
+// ui/settings-catalog.js
+var HOME = "local.plugin-settings";
+var native = /* @__PURE__ */ new Set([HOME, "account", "general", "models", "agent-presets", "plugins", "remote-connection"]);
+var builtIn = /^@deepseek-ai\/dsh-client-(?:ui-settings(?:-|$)|ui-agent-preset$|remote-connection$)/;
+function readSections(entries) {
+  return entries.map(({ options, module: module2 }) => {
+    let title;
+    try {
+      title = typeof options.label === "function" ? options.label() : options.label;
+    } catch {
+    }
+    const label = typeof title === "string" ? title.trim() : "";
+    const id = options.id;
+    const source = typeof module2 === "string" ? module2 : "";
+    const plugin = typeof id === "string" && !!id.trim() && !!label && !native.has(id) && !builtIn.test(source);
+    return { id, label, source, plugin, order: options.order ?? 0 };
+  }).sort((a, b) => a.order - b.order);
+}
+var categories = [
+  ["automation", "workflow", /工作流|自动化|定时任务|任务编排|流程编排|work[\s._-]*flows?|automat(?:ion|e)|scheduler|(?:^|\W)cron\b/i],
+  ["devices", "chat", /消息|聊天|通信|远程|邮箱|设备|飞书|钉钉|微信|telegram|discord|webhook|slack|wecom|feishu|messaging|(?:^|\W)chat\b/i],
+  ["media", "wave", /语音|音频|视频|图像|图片|播客|字幕|音乐|audio|video|voice|image|music|speech|(?:^|\W)tts\b/i],
+  ["maintenance", "chart", /用量|费用|计费|统计|备份|日志|主题|皮肤|billing|usage|backup|theme|diagnostics/i]
+];
+function category(row) {
+  const find = (s) => categories.find(([, , pattern]) => pattern.test(s));
+  return find(row.label) || find(row.id) || find(row.source) || ["other", "grid"];
+}
+function buildSections(rows, groups, tr) {
+  const available = /* @__PURE__ */ new Map();
+  const titles = /* @__PURE__ */ new Map();
+  for (const row of rows) {
+    if (!row.plugin || available.has(row.id)) continue;
+    available.set(row.id, row);
+    if (!titles.has(row.label)) titles.set(row.label, { count: 0, sources: /* @__PURE__ */ new Set() });
+    const title = titles.get(row.label);
+    title.count++;
+    title.sources.add(row.source);
+  }
+  const sections = /* @__PURE__ */ new Map();
+  for (const [key, zh, en, presets] of groups) {
+    const items = [];
+    sections.set(key, { title: tr(zh, en), terms: zh + " " + en, items });
+    for (const [id, glyph, cn, eng, words] of presets) {
+      const row = available.get(id);
+      if (!row) continue;
+      items.push({ id, glyph, title: row.label, sub: tr(cn, eng), words: [cn, eng, words, id, row.source].join(" ") });
+      available.delete(id);
+    }
+  }
+  for (const row of available.values()) {
+    const [key, glyph] = category(row);
+    const group = sections.get(key);
+    const { count, sources } = titles.get(row.label);
+    const sub = count > 1 ? row.source && sources.size === count ? row.source : row.id : "";
+    group.items.push({ id: row.id, glyph, title: row.label, sub, words: [row.id, row.source, group.terms].join(" ") });
+  }
+  return Array.from(sections.values()).filter((group) => group.items.length);
+}
+
 // ui/settings-home.js
 function installPluginSettings(ctx, React6) {
   if (!["entries", "getVersion", "subscribe"].every((method) => typeof ctx.slots[method] === "function")) return;
   const h5 = React6.createElement;
-  const HOME = "local.plugin-settings", QQ = "qq-bridge-001", REMOTE = "dsh-remote.devices";
+  const QQ = "qq-bridge-001", REMOTE = "dsh-remote.devices";
   const SECTION = "settings.section", PREF = "dsh.plugin-settings.show-separate.v1";
   const groups = [
-    ["\u6D88\u606F\u4E0E\u8BBE\u5907", "Messages & devices", [
+    ["devices", "\u6D88\u606F\u4E0E\u8BBE\u5907", "Messages & devices", [
       [QQ, "chat", "\u8FDE\u63A5\u3001\u7FA4\u804A\u4E0E\u4EBA\u8BBE", "Connection, groups & persona", "qq onebot napcat snow luma \u6865\u63A5 \u597D\u53CB \u79C1\u4FE1 \u79C1\u804A \u673A\u5668\u4EBA"],
       [REMOTE, "device", "\u8FDE\u63A5\u7535\u8111\u3001\u624B\u673A\u4E0E\u4E2D\u7EE7", "Computers, phones & relay", "remote dshm frp \u8FDC\u7A0B\u4E92\u8054 \u8BBE\u5907 \u4E3B\u673A"],
       ["independent.super-agent-io.monitor", "route", "\u67E5\u770B\u6D88\u606F\u6D41\u5411\u4E0E\u56DE\u6267", "Delivery & receipts", "sa io super agent \u6D88\u606F\u8DEF\u7531 \u56DE\u6267 \u76D1\u63A7 \u6E20\u9053"],
       ["wechat", "chat", "\u5FAE\u4FE1\u8FDE\u63A5\u4E0E\u6D88\u606F", "WeChat connection", "\u5FAE\u4FE1 wechat"],
       ["local.resource-picker", "folder", "\u9884\u89C8\u4F1A\u8BDD\u3001\u9009\u62E9\u6587\u4EF6", "Preview chats & files", "picker \u5DE5\u4F5C\u533A \u5BF9\u8BDD \u8D44\u6E90\u9009\u62E9 workspace session"]
     ]],
-    ["\u58F0\u97F3\u4E0E\u5185\u5BB9", "Voice & media", [
+    ["automation", "\u5DE5\u4F5C\u6D41\u4E0E\u81EA\u52A8\u5316", "Workflows & automation", []],
+    ["media", "\u58F0\u97F3\u4E0E\u5185\u5BB9", "Voice & media", [
       ["dsh-voice", "wave", "\u8BED\u97F3\u751F\u6210\u4E0E\u64AD\u653E", "Speech & playback", "\u8BED\u97F3 \u58F0\u97F3 \u6717\u8BFB tts voice"],
       ["voice-mode", "mic", "\u8BED\u97F3\u8F93\u5165\u4E0E\u901A\u8BDD", "Input & calls", "\u9EA6\u514B\u98CE \u8BED\u97F3 \u804A\u5929 \u901A\u8BDD voice call"],
       ["memes", "smile", "\u7BA1\u7406\u8868\u60C5\u4E0E\u56FE\u7247", "Stickers & images", "\u8868\u60C5\u5305 \u8D34\u56FE meme"],
       ["dsh-bili-eyes", "video", "\u89C6\u9891\u3001\u5206\u955C\u4E0E\u5B57\u5E55", "Frames & subtitles", "b\u7AD9 \u54D4\u54E9\u54D4\u54E9 bilibili \u89C6\u9891 \u9010\u5E27 cc \u5B57\u5E55"],
       ["dsh-bubble-conversation", "chat", "\u5934\u50CF\u548C\u6D88\u606F\u5916\u89C2", "Chat appearance", "\u5934\u50CF \u6C14\u6CE1 bubble"]
     ]],
-    ["\u7528\u91CF\u4E0E\u7EF4\u62A4", "Usage & maintenance", [
+    ["maintenance", "\u7528\u91CF\u4E0E\u7EF4\u62A4", "Usage & maintenance", [
       ["cost-meter", "chart", "\u8BA1\u8D39\u4E0E\u663E\u793A", "Billing & display", "\u8BA1\u8D39 \u8D39\u7528 \u6D88\u8017 cost meter"],
       ["cost-meter-usage", "chart", "\u67E5\u770B\u5386\u53F2\u7528\u91CF", "Usage history", "\u7EDF\u8BA1 \u6D88\u8D39 \u7528\u91CF \u7F13\u5B58 cache token usage"],
       ["subscriptions", "key", "\u8BA2\u9605\u4E0E\u670D\u52A1", "Subscriptions", "\u8BA2\u9605 subscription"],
       ["skin-market", "grid", "\u4E3B\u9898\u548C\u754C\u9762\u5916\u89C2", "Themes & appearance", "\u4E3B\u9898 \u76AE\u80A4 \u5916\u89C2 skin theme"],
       ["dsh-plugin", "grid", "\u67E5\u627E\u548C\u7BA1\u7406\u63D2\u4EF6", "Find & manage plugins", "\u63D2\u4EF6\u5E02\u573A market \u5B89\u88C5 \u66F4\u65B0"]
-    ]]
+    ]],
+    ["other", "\u5176\u4ED6\u63D2\u4EF6", "Other plugins", []]
   ];
   const links = [
     [QQ, "recoverQQ", "\u68C0\u6D4B\u5E76\u6062\u590D", "Check connection", "\u79BB\u7EBF \u65AD\u7EBF \u91CD\u8FDE \u6062\u590D\u8FDE\u63A5 \u8FDE\u4E0D\u4E0A onebot \u542F\u7528"],
@@ -84,8 +146,8 @@ function installPluginSettings(ctx, React6) {
     [REMOTE, "server", "\u63A5\u6536\u8FDE\u63A5", "Accept connections", "\u670D\u52A1\u7AEF \u6388\u6743 \u4FE1\u4EFB \u76D1\u542C \u7AEF\u53E3 \u8FDC\u7AEF"],
     [REMOTE, "mesh", "\u4E2D\u7EE7\u7F51\u7EDC", "Relay network", "\u4E92\u8054 \u4E2D\u5FC3\u8282\u70B9 \u7F51\u7EDC \u62D3\u6251 \u8DEF\u7531 \u8DE8\u8BBE\u5907 mesh"]
   ];
-  const ids = new Set(groups.flatMap((group) => group[2].map((row) => row[0])));
   const icons = {
+    workflow: "M3 3h6v6H3z M15 15h6v6h-6z M9 6h6q3 0 3 3v3 M15 18H9q-3 0-3-3v-3",
     grid: "M3 3h7v7H3z M14 3h7v7h-7z M3 14h7v7H3z M14 14h7v7h-7z",
     chat: "M7 18l-4 3V7q0-4 4-4h10q4 0 4 4v7q0 4-4 4z M8 9h8 M8 13h5",
     device: "M14 17H4a2 2 0 0 1-2-2V6a2 2 0 0 1 2-2h13q2 0 2 2v1 M10 17v3 M6 20h7 M16 10h6v11h-6z",
@@ -125,14 +187,7 @@ function installPluginSettings(ctx, React6) {
   const version = () => ctx.slots.getVersion(SECTION) + "/" + ctx.locale.getSnapshot().revision;
   function useRows() {
     const revision = React6.useSyncExternalStore(subscribe, version);
-    return React6.useMemo(() => ctx.slots.entries(SECTION).map(({ options }) => {
-      let label;
-      try {
-        label = typeof options.label === "function" ? options.label() : options.label;
-      } catch {
-      }
-      return { id: options.id, order: options.order ?? 0, label: typeof label === "string" ? label.trim() : "" };
-    }).sort((a, b) => a.order - b.order), [revision]);
+    return React6.useMemo(() => readSections(ctx.slots.entries(SECTION)), [revision]);
   }
   const watchers = /* @__PURE__ */ new Set();
   let separate = false;
@@ -201,9 +256,9 @@ function installPluginSettings(ctx, React6) {
         const hint = panel.dataset.dshPluginTarget;
         if (hint && selected && rows[buttons.indexOf(selected)].id !== hint.split("/")[0]) delete panel.dataset.dshPluginTarget;
         let inside = false;
-        rows.forEach(({ id, label }, i) => {
+        rows.forEach(({ id, label, plugin }, i) => {
           const button = buttons[i];
-          if (!ids.has(id) || !label || button.lastElementChild?.textContent?.trim() !== label) return;
+          if (!plugin || button.lastElementChild?.textContent?.trim() !== label || map.has(id)) return;
           map.set(id, button);
           if (!expanded) button.setAttribute("data-dsh-grouped", "");
           if (button.getAttribute("aria-current") === "true") inside = true;
@@ -261,18 +316,25 @@ function installPluginSettings(ctx, React6) {
     .dsh-home .dh-empty{opacity:.75;margin:16px 0;line-height:1.65}
     @container(max-width:425px){.dsh-home .dh-grid{grid-template-columns:minmax(0,1fr)}.dsh-home .dh-item{padding:8px 3px}}
   `;
-  const compact = (s) => s.normalize("NFKC").toLowerCase().replace(/[\s·、，\-_]/gu, "");
+  const compact = (s) => s.normalize("NFKC").toLowerCase().replace(/[\s·、，.\-_]/gu, "");
   function Home() {
     const rows = useRows(), expanded = useSeparate();
     const root = React6.useRef(null), input = React6.useRef(null);
     const [query, setQuery] = React6.useState("");
     const [miss, setMiss] = React6.useState(false);
     const tr = (zh, en) => isZh() ? zh : en;
-    const labels = new Map(rows.filter((row) => row.label).map((row) => [row.id, row.label]));
+    const sections = React6.useMemo(() => buildSections(rows, groups, tr), [rows]);
+    const labels = new Map(sections.flatMap((g) => g.items.map((item) => [item.id, item.title])));
     function go({ id, target }) {
       const panel = root.current?.closest('[data-shortcut-modal="settings"]');
       const button = navMaps.get(panel)?.get(id);
       if (!button?.isConnected) {
+        const navigation = ctx.get?.("settingsNavigation");
+        if (typeof navigation?.open === "function" && labels.has(id)) {
+          if (target && panel) panel.dataset.dshPluginTarget = id + "/" + target;
+          navigation.open({ section: id });
+          return;
+        }
         setMiss(true);
         return;
       }
@@ -282,16 +344,6 @@ function installPluginSettings(ctx, React6) {
       button.focus({ preventScroll: true });
       button.scrollIntoView?.({ block: "nearest", inline: "nearest" });
     }
-    const sections = groups.map(([zh, en, items]) => ({
-      title: tr(zh, en),
-      items: items.filter(([id]) => labels.has(id)).map(([id, glyph, cn, eng, words]) => ({
-        id,
-        glyph,
-        title: labels.get(id),
-        sub: tr(cn, eng),
-        words: cn + " " + eng + " " + words
-      }))
-    })).filter((g) => g.items.length);
     const actions = links.filter(([id]) => labels.has(id)).map(([id, target, zh, en, words]) => ({
       id,
       target,
@@ -302,7 +354,7 @@ function installPluginSettings(ctx, React6) {
     }));
     const terms = query.trim().replace(/^(qq|remote)(?=[\u3400-\u9fff@＠])/iu, "$1 ").split(/\s+/u).map(compact).filter(Boolean);
     const searching = terms.length > 0;
-    const matches = [...actions, ...sections.flatMap((g) => g.items)].map((item) => {
+    const matches = !searching ? [] : [...actions, ...sections.flatMap((g) => g.items)].map((item) => {
       const title = compact(item.title), sub = compact(item.sub), words = compact(item.words);
       const scores = terms.map((term) => title === term ? 8 : title.includes(term) ? 5 : words.includes(term) ? 3 : sub.includes(term) ? 1 : 0);
       return { item, rank: scores.includes(0) ? 0 : scores.reduce((a, b) => a + b, 0) };
@@ -321,7 +373,7 @@ function installPluginSettings(ctx, React6) {
           key: item.id + "/" + (item.target ?? ""),
           className: "dh-item",
           onClick: () => go(item)
-        }, icon(item.glyph, 19), h5("span", null, h5("strong", null, item.title), h5("small", null, item.sub)), icon("right", 14))))
+        }, icon(item.glyph, 19), h5("span", null, h5("strong", null, item.title), item.sub && h5("small", null, item.sub)), icon("right", 14))))
       );
     }
     const quick = actions.filter((item) => ["recoverQQ", "atOnly", "defaultPersona", "client"].includes(item.target));
@@ -348,7 +400,7 @@ function installPluginSettings(ctx, React6) {
           ref: input,
           value: query,
           "aria-label": placeholder,
-          placeholder: labels.has(QQ) ? tr("\u641C\u8BBE\u7F6E\uFF0C\u5982\u300C\u7FA4\u804A\u300D\u300C\u4EBA\u8BBE\u300D\u300C\u4EC5 @\u300D", "Search settings, e.g. group, persona, @") : placeholder,
+          placeholder: labels.has(QQ) ? tr("\u641C\u63D2\u4EF6\u540D\u6216\u8BBE\u7F6E\uFF0C\u5982\u300C\u4EBA\u8BBE\u300D\u300C\u4EC5 @\u300D", "Search plugins and settings, e.g. persona, @") : placeholder,
           onChange: (event) => setQuery(event.target.value),
           onKeyDown: (event) => {
             if (event.nativeEvent.isComposing) return;
@@ -366,7 +418,7 @@ function installPluginSettings(ctx, React6) {
         query && h5("button", { type: "button", className: "dh-clear", onClick: reset }, tr("\u6E05\u7A7A", "Clear"))
       ),
       miss && h5("p", { role: "status", className: "dh-empty" }, tr("\u8BF7\u5728 DSH \u8BBE\u7F6E\u7A97\u53E3\u91CC\u6253\u5F00\u6B64\u9879\uFF0C\u6216\u70B9\u300C\u663E\u793A\u72EC\u7ACB\u5165\u53E3\u300D\u3002", "Open this in Settings or show separate entries.")),
-      searching ? matches.length ? list(tr("\u641C\u7D22\u7ED3\u679C", "Results"), matches) : h5("p", { role: "status", className: "dh-empty" }, tr("\u6CA1\u6709\u5339\u914D\u9879\uFF0C\u8BD5\u8BD5\u63D2\u4EF6\u540D\u6216\u66F4\u77ED\u7684\u5173\u952E\u8BCD\u3002", "No matches. Try a shorter keyword.")) : h5(
+      searching ? matches.length ? list(tr("\u641C\u7D22\u7ED3\u679C", "Results"), matches) : h5("p", { role: "status", className: "dh-empty" }, tr("\u6CA1\u6709\u5339\u914D\u7684\u8BBE\u7F6E\u9875\u3002\u53EF\u8BD5\u8BD5\u63D2\u4EF6\u540D\uFF0C\u6216\u5728\u300C\u63D2\u4EF6\u300D\u4E2D\u67E5\u770B\u63D2\u4EF6\u63D0\u4F9B\u7684\u529F\u80FD\u3002", "No matching settings page. Try a plugin name, or check its features in Plugins.")) : h5(
         React6.Fragment,
         null,
         quick.length > 0 && h5("div", { className: "dh-quick" }, quick.map((item) => h5("button", { type: "button", key: item.target, title: item.sub, onClick: () => go(item) }, item.id === REMOTE && icon("device", 15), item.title))),
