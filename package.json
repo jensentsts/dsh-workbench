@@ -1,0 +1,119 @@
+{
+  "name": "dsh-workbench",
+  "version": "0.1.0",
+  "description": "DeepSeek Harness 工作台 · 插件设置、工作区引用、资源选择、消息路由、插话合并与会话音频",
+  "license": "MIT",
+  "type": "module",
+  "keywords": [
+    "dsh",
+    "dsh-plugin",
+    "deepseek-harness",
+    "workspace",
+    "router",
+    "工作区",
+    "消息路由"
+  ],
+  "homepage": "https://github.com/jensentsts/dsh-workbench#readme",
+  "repository": {
+    "type": "git",
+    "url": "git+https://github.com/jensentsts/dsh-workbench.git"
+  },
+  "engines": {
+    "node": ">=24.9",
+    "dsh": ">=0.4.0-rc.1 <0.5.0-0"
+  },
+  "main": "./index.mjs",
+  "exports": {
+    ".": "./index.mjs",
+    "./client": "./client.js",
+    "./icon": "./icon.svg",
+    "./package.json": "./package.json",
+    "./workspaces": "./modules/workspaces/index.js",
+    "./workspaces/icon": "./modules/workspaces/icon.svg",
+    "./workspaces/locale/*.json": "./modules/workspaces/locale/*.json",
+    "./picker": "./modules/picker/index.js",
+    "./picker/icon": "./modules/picker/icon.svg",
+    "./picker/locale/*.json": "./modules/picker/locale/*.json",
+    "./router": "./modules/router/index.mjs",
+    "./router/icon": "./modules/router/icon.svg",
+    "./router/locale/*.json": "./modules/router/locale/*.json",
+    "./audio": "./modules/audio/index.mjs",
+    "./audio/icon": "./modules/audio/icon.svg",
+    "./audio/locale/*.json": "./modules/audio/locale/*.json",
+    "./steering": "./modules/steering/index.mjs",
+    "./locale/*.json": "./locale/*.json"
+  },
+  "files": [
+    "index.mjs",
+    "client.js",
+    "cordis.patch.yml",
+    "modules",
+    "ui",
+    "icon.svg",
+    "locale",
+    "README.md",
+    "LICENSE"
+  ],
+  "scripts": {
+    "build": "node build.mjs",
+    "test": "node --test"
+  },
+  "devDependencies": {
+    "esbuild": "0.28.1"
+  },
+  "peerDependencies": {
+    "@deepseek-ai/cordis": "^4.3.0",
+    "@deepseek-ai/schemastery": "^3.21.0",
+    "zod": "^4.4.3",
+    "@deepseek-ai/dsh-typert-protocol": "^0.4.0-rc.1",
+    "@deepseek-ai/dsh-llm": "^0.4.0-rc.1",
+    "@deepseek-ai/dsh-tools": "^0.4.0-rc.1",
+    "@deepseek-ai/dsh-storage-domain": "^0.4.0-rc.1"
+  },
+  "dsh": {
+    "bundle": {
+      "patch": "./cordis.patch.yml"
+    },
+    "client": {
+      "platform": "web",
+      "inject": [
+        "@deepseek-ai/dsh-client-ui-input-trigger",
+        "@deepseek-ai/dsh-api-remotes",
+        "@deepseek-ai/dsh-client-locale",
+        "@deepseek-ai/dsh-client-ui-conversation",
+        "@deepseek-ai/dsh-api-gateway",
+        "@deepseek-ai/dsh-client-resources",
+        "@deepseek-ai/dsh-client-ui-layout",
+        "@deepseek-ai/dsh-client-ui-workspace",
+        "@deepseek-ai/dsh-client-ui-session",
+        "@deepseek-ai/dsh-client-ui-sidebar-files",
+        "@deepseek-ai/dsh-client-ui-settings",
+        "@deepseek-ai/dsh-client-ui-chat",
+        "@deepseek-ai/dsh-client-ui-tool"
+      ]
+    }
+  },
+  "peerDependenciesMeta": {
+    "@deepseek-ai/cordis": {
+      "optional": true
+    },
+    "@deepseek-ai/schemastery": {
+      "optional": true
+    },
+    "zod": {
+      "optional": true
+    },
+    "@deepseek-ai/dsh-typert-protocol": {
+      "optional": true
+    },
+    "@deepseek-ai/dsh-llm": {
+      "optional": true
+    },
+    "@deepseek-ai/dsh-tools": {
+      "optional": true
+    },
+    "@deepseek-ai/dsh-storage-domain": {
+      "optional": true
+    }
+  }
+}
